@@ -87,6 +87,22 @@ cat > "$INSTALL_DIR/$APP_NAME" <<'EOF'
 #!/usr/bin/env bash
 # Wallshuffle wrapper: execute the user-installed script, fallback to AppImage
 
+# Debounce --change triggers (held/repeated hotkeys). The Python gate enforces
+# the same cooldown atomically under the change lock; this pre-check avoids
+# spawning the AppImage at key-repeat rate.
+if [ "${1:-}" = "--change" ]; then
+  stamp_dir="${XDG_CONFIG_HOME:-$HOME/.config}/wallshuffle"
+  stamp_file="$stamp_dir/.cli_trigger_stamp"
+  now="$(date +%s)"
+  mkdir -p "$stamp_dir" 2>/dev/null || true
+  last="$(cat "$stamp_file" 2>/dev/null || true)"
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  if [ "$now" -ge "$last" ] && [ $((now - last)) -lt 3 ]; then
+    exit 0
+  fi
+  printf '%s\n' "$now" > "$stamp_file" 2>/dev/null || true
+fi
+
 # 1. Prefer an editable install (pip install -e .) if found in PATH, BUT
 # ensure we don't just find this script itself recursively.
 if command -v wallshuffle >/dev/null 2>&1 && [ "$(command -v wallshuffle)" != "$0" ]; then

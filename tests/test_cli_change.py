@@ -24,6 +24,16 @@ class TestCliChange(unittest.TestCase):
             code = main_mod._run_change_wallpaper()
             self.assertEqual(code, 1)
 
+    def test_run_change_wallpaper_skipped_exit_zero(self):
+        with patch("wallshuffle.core.change_wallpaper") as mock_change:
+            mock_change.return_value = (
+                WallpaperUpdateResult.SKIPPED,
+                "Cooldown active (2.0s remaining).",
+            )
+            code = main_mod._run_change_wallpaper()
+            self.assertEqual(code, 0)
+            mock_change.assert_called_once_with(enforce_cooldown=True)
+
     def test_configure_backend_not_called_for_change(self):
         """GUI-only backend force must not run when argv is --change."""
         with patch.object(main_mod, "configure_backend") as mock_backend:

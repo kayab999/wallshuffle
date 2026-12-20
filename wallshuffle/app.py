@@ -642,7 +642,8 @@ class WallpaperApp(Gtk.Application):
         if result == WallpaperUpdateResult.SUCCESS:
             if self.win:
                 self.win.update_current_wallpaper_label()
-        else:
+        elif result != WallpaperUpdateResult.SKIPPED:
+            # SKIPPED is a benign no-op (change in progress / trigger cooldown).
             # Use the specific error message if provided, otherwise fall back to generic
             message = error_message if error_message else "An unknown error occurred while changing wallpaper."
 

@@ -1,5 +1,13 @@
 # Changelog - WallShuffle
 
+## [Unreleased]
+### Fixed — Trigger storm / pause-resume hardening
+- **Trigger cooldown:** Headless `wallshuffle --change` (hotkeys, systemd timer, CLI) is rate-limited to one attempt per `MIN_CHANGE_SPACING_SEC = 3` seconds in `wallshuffle/trigger_gate.py`, evaluated atomically under the change lock. Failed attempts also enter the cooldown. Skipped triggers exit 0 and log at INFO.
+- **Single-flight lock:** `change_wallpaper()` uses a non-blocking lock and returns `WallpaperUpdateResult.SKIPPED` immediately when another change is running, instead of spinning up to 5 seconds and piling up processes. GUI handlers treat `SKIPPED` as a no-op.
+- **Wrapper debounce:** The installed `~/.local/bin/wallshuffle` wrapper short-circuits `--change` within 3 seconds before spawning the AppImage; the Python gate remains the atomic backstop for direct AppImage invocations.
+- **Systemd timer:** Replaced `OnUnitActiveSec` (unreliable for `Type=oneshot`, which never becomes active) with `OnUnitInactiveSec` plus explicit `Unit=`, `OnActiveSec=1s` and `AccuracySec=5s`. Pause/resume still runs one immediate change, then the configured interval.
+- **Tests:** Trigger-gate unit tests, lock-busy fast skip, CLI `SKIPPED` exit 0, timer unit content and wrapper debounce tests.
+
 ## [1.0.4] - 2026-11-07
 ### Fixed — Memory & Temp Lifecycle Remediation
 - **Transactional temp sweep:** `change_wallpaper()` snapshots `temp/` before the attempt and sweeps in `finally` on every outcome. Success keeps only the applied files; failures keep the current attempt's outputs plus whatever `references.json` (one slot per XFCE property / KDE group / GNOME-MATE URI) still lists. A run of failed applies no longer accumulates ~50 MB per attempt.

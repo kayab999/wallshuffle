@@ -97,10 +97,14 @@ def _run_change_wallpaper() -> int:
         logging.critical(f"Failed to import core modules: {e}", exc_info=True)
         return 1
 
-    result = change_wallpaper()
+    result = change_wallpaper(enforce_cooldown=True)
 
     for handler in logging.getLogger().handlers:
         handler.flush()
+
+    if result[0] == WallpaperUpdateResult.SKIPPED:
+        logging.info(f"CLI wallpaper change skipped: {result[1]}")
+        return 0
 
     if result[0] != WallpaperUpdateResult.SUCCESS:
         logging.error(f"CLI wallpaper change failed with status: {result[0].name}: {result[1]}")

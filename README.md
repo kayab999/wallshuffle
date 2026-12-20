@@ -144,6 +144,7 @@ Or the AppImage:
 
 - Use **only one** custom shortcut per key chord (e.g. Super+W). Duplicate bindings race and look “intermittent”.
 - Point the command at an executable that still exists (avoid old project paths like `…/wallshuffle.py` after refactors).
+- Holding or double-tapping the shortcut repeats the command via GNOME key-repeat. The wrapper and `--change` gate debounce triggers to one change per 3 seconds, so repeats are safe.
 - The desktop file also exposes a **Next Wallpaper** action (`wallshuffle --change`) you can pick when creating shortcuts on some desktops.
 - Success/failure is logged under `~/.config/wallshuffle/logs/wallshuffle.log` (`CLI --change requested` / `CLI wallpaper change finished successfully`).
 

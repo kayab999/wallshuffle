@@ -116,7 +116,8 @@ class WallpaperHandlersMixin:
         """Handles the result from change_wallpaper on the main GTK thread."""
         if result == WallpaperUpdateResult.SUCCESS:
             self.update_current_wallpaper_label()
-        else:
+        elif result != WallpaperUpdateResult.SKIPPED:
+            # SKIPPED is a benign no-op (change in progress / trigger cooldown).
             # Use the specific error message if provided, otherwise fall back to generic
             message = error_message if error_message else "An unknown error occurred."
 

@@ -170,16 +170,20 @@ ExecStart={exec_start_cmd}
 
         # interval > 0 enables periodic rotation. "startup" only adds OnBootSec.
         # interval == 0 means automatic rotation is off (timer disabled).
+        # The service is Type=oneshot and never enters "active", so
+        # OnUnitActiveSec is fragile: anchor the repeat to the service becoming
+        # inactive (OnUnitInactiveSec) with a tight AccuracySec.
         safe_interval = max(int(interval), 0)
         boot_line = "OnBootSec=2min\n" if startup else ""
         timer_content = f"""[Unit]
 Description=Run WallShuffle periodically
 
 [Timer]
-OnUnitActiveSec={max(safe_interval, 1)}min
+Unit=wallpaper-changer.service
 OnActiveSec=1s
-{boot_line}
-[Install]
+OnUnitInactiveSec={max(safe_interval, 1)}min
+AccuracySec=5s
+{boot_line}[Install]
 WantedBy=timers.target
 """
         with open(os.path.join(systemd_path, "wallpaper-changer.timer"), "w") as f:

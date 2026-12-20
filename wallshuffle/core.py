@@ -1,17 +1,21 @@
+import errno
 import fcntl
 import logging
 import os
 import random
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from enum import Enum, auto
 from typing import Any, Dict, List, Optional, Set, Tuple
 
 import requests
 
+from . import trigger_gate
 from .config_manager import get_config_manager
 from .constants import (
     MAX_DOWNLOAD_BYTES,
+    MIN_CHANGE_SPACING_SEC,
     SUPPORTED_EXTENSIONS,
     WALLPAPER_CHANGE_TIMEOUT_SEC,
     ImageEffect,
@@ -36,6 +40,7 @@ class WallpaperUpdateResult(Enum):
     CONFIGURATION_ERROR = auto()
     FILE_SYSTEM_ERROR = auto()
     DESKTOP_ENVIRONMENT_ERROR = auto()
+    SKIPPED = auto()  # another change is running or trigger cooldown is active
 
 
 # --- Transactional temp-dir sweep (Fase 1 + revisión pre-commit) -------------
@@ -133,12 +138,16 @@ def _sweep_temp_files(
         pass
 
 
-def change_wallpaper() -> Tuple[WallpaperUpdateResult, str]:
+def change_wallpaper(enforce_cooldown: bool = False) -> Tuple[WallpaperUpdateResult, str]:
     """
     Change the desktop wallpaper based on current configuration.
 
     This function serves as the main entry point for wallpaper changes, called
-    from both the GUI and the systemd timer (wallshuffle --change).
+    from the GUI, hotkeys, systemd timer and CLI (wallshuffle --change).
+
+    Args:
+        enforce_cooldown: When True (external triggers), skip the attempt if the
+            last external attempt was less than MIN_CHANGE_SPACING_SEC ago.
 
     Returns:
         (WallpaperUpdateResult, str): A tuple indicating the outcome and an
@@ -166,27 +175,19 @@ def change_wallpaper() -> Tuple[WallpaperUpdateResult, str]:
     try:
         lock_file = open(lock_path, "w")
 
-        # Bloqueo no bloqueante con reintentos para evitar esperas infinitas (Fase 1 Hardening)
-        import time
-        start_time = time.monotonic()
-        timeout = 5.0 # Segundos
-        acquired = False
-
-        while time.monotonic() - start_time < timeout:
-            try:
-                fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                acquired = True
-                break
-            except (IOError, BlockingIOError, OSError):
-                time.sleep(0.1)
-
-        if not acquired:
-            logging.error(f"Could not acquire wallpaper change lock within {timeout}s. Another process might be hung.")
-            try:
-                lock_file.close()
-            except Exception:
-                pass
-            return (WallpaperUpdateResult.FILE_SYSTEM_ERROR, "Lock timeout: Another instance is still running or hung.")
+        # Non-blocking single flight: if another change is running, skip
+        # immediately instead of piling up processes for up to 5s.
+        try:
+            fcntl.flock(lock_file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as e:
+            if e.errno in (errno.EACCES, errno.EAGAIN, errno.EWOULDBLOCK):
+                logging.info("Another wallpaper change is already in progress; skipping this trigger.")
+                try:
+                    lock_file.close()
+                except Exception:
+                    pass
+                return (WallpaperUpdateResult.SKIPPED, "Another wallpaper change is already in progress.")
+            raise
 
         logging.debug("Adquired wallpaper change lock.")
     except Exception as e:
@@ -199,6 +200,17 @@ def change_wallpaper() -> Tuple[WallpaperUpdateResult, str]:
         return (WallpaperUpdateResult.FILE_SYSTEM_ERROR, f"Lock error: {e}")
 
     try:
+        if enforce_cooldown:
+            gate_path = os.path.join(CONFIG_DIR, trigger_gate.STATE_FILENAME)
+            allowed, remaining = trigger_gate.evaluate_and_record(
+                gate_path, time.time(), MIN_CHANGE_SPACING_SEC
+            )
+            if not allowed:
+                logging.info(
+                    f"Skipping wallpaper change trigger: cooldown active "
+                    f"({remaining:.1f}s remaining of {MIN_CHANGE_SPACING_SEC}s)."
+                )
+                return (WallpaperUpdateResult.SKIPPED, f"Cooldown active ({remaining:.1f}s remaining).")
         return _change_wallpaper_impl()
     finally:
         if lock_file is not None:

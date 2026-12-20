@@ -21,6 +21,10 @@ MAX_CANVAS_PIXELS = 33_554_432
 MAX_INPUT_PIXELS = 50_000_000
 MAX_CACHED_IMAGES = 10_000  # limit local discovery to avoid unbounded memory / I/O storms
 WALLPAPER_CHANGE_TIMEOUT_SEC = 30  # watchdog for Next Wallpaper background thread
+# Minimum spacing between external trigger invocations (CLI --change used by
+# hotkeys and the systemd timer). Absorbs key-repeat storms without changing
+# single-click GUI behavior.
+MIN_CHANGE_SPACING_SEC = 3
 
 
 class WallpaperSource:
